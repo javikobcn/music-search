@@ -1,6 +1,8 @@
 import os
+import secrets
 import requests
-from fastapi import FastAPI, Header
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from .models import (
     SearchRequest,
     DownloadRequest,
@@ -50,6 +52,44 @@ from app.services.manual_playlist_service import (
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
+
+
+@app.middleware("http")
+async def require_api_key(request: Request, call_next):
+
+    path = request.url.path
+
+    if path == "/" and request.method in ("GET", "HEAD"):
+        return await call_next(request)
+
+    if (
+        path == "/slskd/private-message"
+        and request.method == "POST"
+    ):
+        return await call_next(request)
+
+    expected = os.getenv(
+        "MUSIC_SEARCH_API_KEY", ""
+    ).strip()
+
+    if not expected:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "API key not configured"},
+        )
+
+    supplied = request.headers.get("X-API-Key", "")
+
+    if not secrets.compare_digest(
+        supplied.encode("utf-8"),
+        expected.encode("utf-8"),
+    ):
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Unauthorized"},
+        )
+
+    return await call_next(request)
 
 
 @app.on_event("startup")
@@ -480,12 +520,16 @@ def slskd_private_message(
 
     if (
         not expected_token
-        or x_slskd_webhook_token
-        != expected_token
+        or not x_slskd_webhook_token
+        or not secrets.compare_digest(
+            x_slskd_webhook_token.encode("utf-8"),
+            expected_token.encode("utf-8"),
+        )
     ):
-        return {
-            "status": "unauthorized"
-        }
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized",
+        )
 
     telegram_token = os.getenv(
         "TELEGRAM_BOT_TOKEN"
@@ -504,19 +548,40 @@ def slskd_private_message(
             "error": "telegram_not_configured",
         }
 
-    username = (
-        payload.get("username")
-        or payload.get("user")
-        or payload.get("from")
-        or "Desconocido"
-    )
+    event = {
+        key.casefold(): value
+        for key, value in payload.items()
+    }
 
-    message = (
-        payload.get("message")
-        or payload.get("text")
-        or payload.get("content")
-        or "Sin contenido"
-    )
+    nested = event.get("message")
+
+    if isinstance(nested, dict):
+        message_data = {
+            key.casefold(): value
+            for key, value in nested.items()
+        }
+    else:
+        message_data = {}
+
+    def first_text(fields, *sources):
+        for source in sources:
+            for field in fields:
+                value = source.get(field)
+                if isinstance(value, str) and value.strip():
+                    return value
+        return None
+
+    username = first_text(
+        ("username", "user", "from", "sender"),
+        message_data,
+        event,
+    ) or "Desconocido"
+
+    message = first_text(
+        ("message", "text", "content"),
+        message_data,
+        event,
+    ) or "Sin contenido"
 
     text = (
         "💬 Nuevo mensaje en Soulseek\n\n"

@@ -30,7 +30,7 @@ SPOTIFY_PLAYLIST_RE = re.compile(
     re.IGNORECASE,
 )
 
-YOUTUBE_API_KEY = os.environ["YOUTUBE_API_KEY"]
+YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
 YOUTUBE_PLAYLIST_TIMEOUT = 60
 
 
@@ -41,6 +41,17 @@ API_URL = os.getenv(
     "MUSIC_SEARCH_API_URL",
     "http://music-search:8080",
 )
+
+MUSIC_SEARCH_API_KEY = os.getenv(
+    "MUSIC_SEARCH_API_KEY", ""
+).strip()
+
+
+def api_headers():
+    return {
+        "X-API-Key": MUSIC_SEARCH_API_KEY,
+    }
+
 
 _allowed_user_id = os.getenv(
     "TELEGRAM_ALLOWED_USER_ID",
@@ -274,6 +285,7 @@ async def api_post(
             try:
                 response = requests.post(
                     f"{API_URL}{path}",
+                    headers=api_headers(),
                     json=payload,
                     timeout=timeout,
                 )
@@ -284,7 +296,7 @@ async def api_post(
             except requests.RequestException as error:
                 last_error = error
 
-                if attempt < retries - 1:                    
+                if attempt < retries - 1:
                     time.sleep(2)
 
         raise last_error
@@ -302,6 +314,7 @@ async def api_get(
             try:
                 response = requests.get(
                     f"{API_URL}{path}",
+                    headers=api_headers(),
                     timeout=15,
                 )
 
@@ -311,7 +324,7 @@ async def api_get(
             except requests.RequestException as error:
                 last_error = error
 
-                if attempt < retries - 1:                    
+                if attempt < retries - 1:
                     time.sleep(2)
 
         raise last_error
@@ -1030,7 +1043,7 @@ async def handle_text(
             reply_markup=keyboard,
         )
 
-        return               
+        return
 
     if context.user_data.get(
         "waiting_new_playlist_name"
@@ -1158,7 +1171,7 @@ async def handle_text(
             reply_markup=keyboard,
         )
 
-        return    
+        return
 
     await ask_search_quality(update, context, "text")
 
@@ -1179,6 +1192,13 @@ async def run_text_search(update, context, quality_mode):
     playlist_id = extract_youtube_playlist_id(text)
 
     if playlist_id:
+        if not YOUTUBE_API_KEY:
+            await update.message.reply_text(
+                "⚠️ La integración con YouTube no está configurada. "
+                "Configura YOUTUBE_API_KEY para importar playlists."
+            )
+            return
+
         context.user_data["youtube_quality_mode"] = quality_mode
         message = await update.message.reply_text(
             "🔎 Leyendo playlist de YouTube..."
@@ -1293,6 +1313,14 @@ async def run_text_search(update, context, quality_mode):
     )
 
     video_id = extract_youtube_video_id(text)
+
+    if video_id and not YOUTUBE_API_KEY:
+        await update.message.reply_text(
+            "⚠️ La integración con YouTube no está configurada. "
+            "Configura YOUTUBE_API_KEY para consultar vídeos."
+        )
+        return
+
     searching_message = await update.message.reply_text(
         "🔎 Leyendo vídeo de YouTube..." if video_id else "🔎 Buscando..."
     )
@@ -1436,7 +1464,7 @@ async def run_text_search(update, context, quality_mode):
                 )
                 if local_size > 0
                 else "Desconocido"
-            )            
+            )
 
             location = (
                 format_local_location(
@@ -1646,7 +1674,7 @@ async def spotify_download_callback(
         user_data=context.user_data,
         quality_mode=context.user_data.get("spotify_quality_mode", "best"),
     )
-)       
+)
 
 async def get_track_playlist_memberships(
     local_path: str | None,
@@ -1682,7 +1710,7 @@ async def get_track_playlist_memberships(
             [],
         )
         if item.get("name")
-    ]         
+    ]
 
 async def watch_job(
     application,
@@ -1690,7 +1718,7 @@ async def watch_job(
     job_id: str,
     artist: str,
     track: str,
-):    
+):
     while True:
         await asyncio.sleep(3)
 
@@ -1705,14 +1733,14 @@ async def watch_job(
             continue
 
         status = job.get("status")
-        
+
         if status == "completed":
             track = job.get("track", "Desconocida")
             artist = job.get("artist", "Desconocido")
 
             local_path = job.get(
                 "local_path"
-            )            
+            )
 
             extension = (
                 job.get("extension")
@@ -1743,7 +1771,7 @@ async def watch_job(
                     local_size
                 )
             else:
-                size_text = "Desconocido"                
+                size_text = "Desconocido"
 
             if extension in ("FLAC", "WAV", "ALAC", "AIFF"):
                 destination = "lossless"
@@ -1751,7 +1779,7 @@ async def watch_job(
                 destination = "normal"
             else:
                 destination = "normal"
-                
+
             await application.bot.send_message(
                 chat_id=chat_id,
                 text=(
@@ -1901,7 +1929,7 @@ def build_album_keyboard(
         keyboard.append(navigation)
 
     return InlineKeyboardMarkup(keyboard)
-        
+
 
 async def album_command(
     update: Update,
@@ -2354,7 +2382,7 @@ def build_album_progress_text(
         ]
     )
 
-    return "\n".join(lines)    
+    return "\n".join(lines)
 
 async def process_album_download(
     application,
@@ -2833,7 +2861,7 @@ async def finish_album_download(
 
     size_text = format_file_size(
         total_size
-    )    
+    )
 
     if failed_tracks:
         lines = [
@@ -2883,7 +2911,7 @@ async def finish_album_download(
                     f"{size_text}"
                 ),
             ]
-        )        
+        )
 
     await application.bot.send_message(
         chat_id=chat_id,
@@ -2966,7 +2994,7 @@ async def finish_album_download(
             "completadas en una playlist?"
         ),
         reply_markup=keyboard,
-    )  
+    )
 
 def album_playlist_quality_name(
     playlist_name: str,
@@ -3013,7 +3041,7 @@ def album_playlist_quality_name(
 
     return (
         f"{playlist_name} - lossless"
-    )    
+    )
 
 async def prepare_album_playlist(
     query,
@@ -3219,7 +3247,7 @@ async def save_album_playlist(
                 )
                 or 0
             )
-        )        
+        )
 
         if status == "updated":
             title = (
@@ -3259,7 +3287,7 @@ async def save_album_playlist(
             None,
         )
 
-        return    
+        return
 
     await query.edit_message_text(
         (
@@ -3268,7 +3296,7 @@ async def save_album_playlist(
             f"Estado: "
             f"{status or 'desconocido'}"
         )
-    )          
+    )
 
 async def watch_album_jobs(
     application,
@@ -3300,7 +3328,7 @@ async def watch_album_jobs(
     if started_at is None:
         started_at = datetime.now()
 
-    last_progress_text = None    
+    last_progress_text = None
 
     while pending:
         await asyncio.sleep(4)
@@ -3329,14 +3357,14 @@ async def watch_album_jobs(
 
             job_statuses[
                 job_id
-            ] = status            
+            ] = status
 
             if status == "completed":
                 finished.add(
                     job_id
                 )
 
-                completed_count += 1                
+                completed_count += 1
 
                 local_path = job.get(
                     "local_path"
@@ -3435,7 +3463,7 @@ async def watch_album_jobs(
                 logger.exception(
                     "[ALBUM PROGRESS] "
                     "Error actualizando progreso"
-                )        
+                )
 
     await finish_album_download(
         application=application,
@@ -3528,7 +3556,7 @@ async def handle_spotify_playlist(
                 ],
             ]
         ),
-    )    
+    )
 
 
 def _playlist_id_from_query(url: str) -> str | None:
@@ -3602,7 +3630,7 @@ async def get_youtube_playlist(playlist_id: str):
             params = {
                 "part": "snippet",
                 "playlistId": playlist_id,
-                "maxResults": 50,                
+                "maxResults": 50,
             }
 
             if page_token:
@@ -3665,45 +3693,9 @@ async def get_youtube_playlist(playlist_id: str):
 
         return items
 
-    return await asyncio.to_thread(request)                
+    return await asyncio.to_thread(request)
 
 
-def get_youtube_playlist_title(playlist_id: str) -> str | None:
-    if not YOUTUBE_API_KEY:
-        return None
-
-    response = requests.get(
-        "https://www.googleapis.com/youtube/v3/playlists",
-        params={
-            "part": "snippet",
-            "id": playlist_id,
-        },
-        headers={
-            "x-goog-api-key": YOUTUBE_API_KEY,
-        },
-        timeout=30,
-    )
-
-    if not response.ok:
-        logger.error(
-            f"[YOUTUBE] playlist title error | "
-            f"status={response.status_code} | "
-            f"playlist_id={playlist_id} | "
-            f"body={response.text}"
-        )
-        return None
-
-    data = response.json()
-    items = data.get("items", [])
-
-    if not items:
-        return None
-
-    return (
-        items[0]
-        .get("snippet", {})
-        .get("title")
-    )
 
 
 def clean_youtube_title(title: str) -> str:
@@ -4209,14 +4201,14 @@ async def youtube_download_callback(
     tracks = context.user_data.get(
         "youtube_resolved",
         [],
-    )    
+    )
 
     playlist_title = context.user_data.get(
         "youtube_playlist_title",
-        "YouTube Playlist",    
+        "YouTube Playlist",
     )
 
-    
+
 
     if not tracks:
         await query.edit_message_text(
@@ -4307,7 +4299,7 @@ async def process_playlist_download(
             ask_final_name=ask_final_name,
             user_data=user_data,
         )
-    )   
+    )
 
     async def process_track(
         item: dict,
@@ -4931,7 +4923,7 @@ async def watch_playlist_jobs(
                     finalize_result.get(
                         "size_bytes"
                     )
-                )                
+                )
 
         except Exception:
             logger.exception(
@@ -5072,7 +5064,7 @@ async def watch_playlist_jobs(
                         int(final_size_bytes)
                     )}"
                 )
-            )        
+            )
 
     lines.append("")
 
@@ -5164,7 +5156,7 @@ async def watch_playlist_jobs(
             await application.bot.send_message(
                 chat_id=chat_id,
                 text=current_message.rstrip(),
-            )   
+            )
 
     if (
         ask_final_name
@@ -5263,7 +5255,7 @@ async def watch_playlist_jobs(
             "guardar esta playlist?\n\n"
             "Escribe el nombre que quieras."
         ),
-    )            
+    )
 
 
 async def get_youtube_playlist_title(
@@ -5407,7 +5399,7 @@ async def download_selected_track(
             )
             if local_size > 0
             else "Desconocido"
-        )        
+        )
 
         location = (
             format_local_location(
@@ -5520,7 +5512,7 @@ async def download_selected_track(
             reply_markup=keyboard,
         )
 
-        return    
+        return
 
     if status == "queued":
         job_id = result.get("job_id")
@@ -5760,7 +5752,7 @@ async def show_artist_tracks_page(
         reply_markup=InlineKeyboardMarkup(
             keyboard
         ),
-    )    
+    )
 
 async def explore_artist_callback(
     update: Update,
@@ -5881,7 +5873,7 @@ async def artist_track_callback(
         context=context,
         selected=selected,
         chat_id=update.effective_chat.id,
-    )                       
+    )
 
 async def artist_page_callback(
     update: Update,
@@ -5937,7 +5929,7 @@ async def explore_page_callback(
         query.message,
         context,
         page=page,
-    )   
+    )
 
 async def m3u_playlist_handler(
     update: Update,
@@ -6047,7 +6039,7 @@ async def run_m3u_search(update, context, quality_mode):
 
         await message.reply_text(
             "❌ Error procesando el archivo .m3u."
-        ) 
+        )
 
 async def show_track_playlist_page(
     query,
@@ -6196,7 +6188,7 @@ async def show_track_playlist_page(
         reply_markup=InlineKeyboardMarkup(
             keyboard
         ),
-    )       
+    )
 
 def format_playlist_duration(
     total_seconds: int | None,
@@ -6227,7 +6219,7 @@ def format_playlist_duration(
             f"{minutes} min"
         )
 
-    return f"{minutes} min"       
+    return f"{minutes} min"
 
 async def track_playlist_existing_callback(
     update: Update,
@@ -6312,7 +6304,7 @@ async def track_playlist_page_callback(
         query=query,
         context=context,
         page=page,
-    ) 
+    )
 
 async def track_playlist_select_callback(
     update: Update,
@@ -6458,7 +6450,7 @@ async def track_playlist_select_callback(
             "a esta playlist."
         ),
         reply_markup=keyboard,
-    )    
+    )
 
 async def track_playlist_confirm_yes_callback(
     update: Update,
@@ -6576,7 +6568,7 @@ async def track_playlist_confirm_yes_callback(
                 )
                 or 0
             )
-        )        
+        )
 
         added = int(
             result.get(
@@ -6807,7 +6799,7 @@ async def track_playlist_confirm_no_callback(
     await query.edit_message_text(
         "¿Qué quieres hacer con la canción?",
         reply_markup=keyboard,
-    )      
+    )
 
 
 async def track_playlist_new_callback(
@@ -6869,7 +6861,7 @@ async def track_playlist_cancel_callback(
     await query.edit_message_text(
         "✅ No se añadirá la canción "
         "a ninguna playlist."
-    )   
+    )
 
 async def finalize_playlist_with_name(
     message,
@@ -7011,7 +7003,7 @@ async def finalize_playlist_with_name(
             )
             or 0
         )
-    )    
+    )
 
     location = format_playlist_location(
         destination
@@ -7101,7 +7093,7 @@ async def finalize_playlist_with_name(
             None,
         )
 
-    return True      
+    return True
 
 async def playlist_final_use_callback(
     update: Update,
@@ -7195,7 +7187,7 @@ async def playlist_final_custom_callback(
             "✏️ Escribe el nombre con el que "
             "quieres guardar la playlist."
         )
-    )   
+    )
 
 def main():
     app = Application.builder().token(TOKEN).build()
@@ -7206,7 +7198,7 @@ def main():
             authorized_user_guard,
         ),
         group=-100,
-    )    
+    )
 
     app.add_handler(CallbackQueryHandler(
         search_quality_callback, pattern=r"^quality:[a-f0-9]{16}:(?:mp3_320|best)$",
@@ -7387,7 +7379,7 @@ def main():
             pattern=r"^trackpl_confirm_no$",
         ),
         group=4,
-    )    
+    )
 
     app.add_handler(
         CallbackQueryHandler(
@@ -7403,7 +7395,7 @@ def main():
             pattern=r"^trackpl_cancel:",
         ),
         group=4,
-    )    
+    )
 
     app.add_handler(
         CallbackQueryHandler(
@@ -7443,7 +7435,7 @@ def main():
             pattern=r"^albumpl_no$",
         ),
         group=5,
-    )    
+    )
 
     app.add_handler(
         CallbackQueryHandler(
@@ -7459,7 +7451,7 @@ def main():
             pattern=r"^plfinal_custom:",
         ),
         group=6,
-    )    
+    )
 
     logger.warning("[TELEGRAM] Bot iniciado")
 
@@ -7471,4 +7463,4 @@ def main():
 )
 
 if __name__ == "__main__":
-    main()    
+    main()

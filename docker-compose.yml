@@ -2,38 +2,37 @@ services:
 
   music-search:
     image: ghcr.io/javikobcn/music-search:latest
-    container_name: music-search
     restart: unless-stopped
 
     environment:
+      MUSIC_SEARCH_API_KEY: "${MUSIC_SEARCH_API_KEY:?Define MUSIC_SEARCH_API_KEY}"
+      MUSIC_SEARCH_M3U_DOWNLOADS_PREFIX: "${MUSIC_SEARCH_M3U_DOWNLOADS_PREFIX:-../slskd}"
       SLSKD_URL: ${SLSKD_URL}
       SLSKD_USERNAME: ${SLSKD_USERNAME}
       SLSKD_PASSWORD: ${SLSKD_PASSWORD}
-      TZ: ${TZ}
+      TZ: ${TZ:-UTC}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
       TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID}
       SLSKD_WEBHOOK_TOKEN: ${SLSKD_WEBHOOK_TOKEN}
 
     volumes:
-      # Datos persistentes de music-search
-      - /PATH/TO/music-search/data:/app/data
+      # Persistent application data
+      - "${MUSIC_SEARCH_DATA_DIR:-./data}:/app/data"
 
-      # Carpeta de descargas compartida con slskd
-      - /PATH/TO/slskd/downloads:/downloads
+      # Shared slskd downloads
+      - "${SLSKD_DOWNLOADS_DIR:?Define SLSKD_DOWNLOADS_DIR}:/downloads"
 
-      # Biblioteca musical completa, solo lectura
-      - /PATH/TO/music/library:/library:ro
+      # Music library (read-only)
+      - "${MUSIC_LIBRARY_DIR:?Define MUSIC_LIBRARY_DIR}:/library:ro"
 
-      # Única zona de la biblioteca con permiso de escritura
-      - /PATH/TO/music/library/PLAYLISTS:/library/PLAYLISTS
+      # Writable playlists directory
+      - "${MUSIC_LIBRARY_DIR:?Define MUSIC_LIBRARY_DIR}/PLAYLISTS:/library/PLAYLISTS"
 
     ports:
-      - "8086:8080"
-
+      - "${MUSIC_SEARCH_BIND_IP:-127.0.0.1}:${MUSIC_SEARCH_PORT:-8086}:8080"
 
   telegram-bot:
     image: ghcr.io/javikobcn/music-search:latest
-    container_name: music-search-bot
     restart: unless-stopped
 
     command:
@@ -43,10 +42,11 @@ services:
 
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-      MUSIC_SEARCH_URL: http://music-search:8080
+      MUSIC_SEARCH_API_KEY: "${MUSIC_SEARCH_API_KEY:?Define MUSIC_SEARCH_API_KEY}"
+      MUSIC_SEARCH_API_URL: http://music-search:8080
       TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID}
-      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY}
-      TZ: ${TZ}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      TZ: ${TZ:-UTC}
 
     depends_on:
       - music-search

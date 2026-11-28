@@ -1,3 +1,4 @@
+from app.services.m3u_paths import get_m3u_downloads_prefix
 from pathlib import Path
 import os
 import shutil
@@ -152,8 +153,7 @@ def local_path_to_m3u_entry(
         )
 
         return (
-            Path("..")
-            / "slskd"
+            Path(get_m3u_downloads_prefix())
             / relative
         ).as_posix()
 
@@ -197,11 +197,13 @@ def m3u_entry_to_local_path(
     if not normalized:
         return None
 
-    if normalized.startswith(
-        "../slskd/"
-    ):
+    downloads_prefix = (
+        get_m3u_downloads_prefix() + "/"
+    )
+
+    if normalized.startswith(downloads_prefix):
         relative = normalized[
-            len("../slskd/"):
+            len(downloads_prefix):
         ]
 
         return (
@@ -231,7 +233,7 @@ def m3u_entry_to_local_path(
         return (
             LIBRARY_ROOT
             / relative
-        )        
+        )
 
     if normalized.startswith(
         "/downloads/"
@@ -501,7 +503,7 @@ def get_playlist_stats(
                 f"path={str(local_path)!r} | "
                 f"error={exc!r}",
                 flush=True,
-            )        
+            )
 
         length = get_real_audio_length(
             local_path
@@ -569,7 +571,7 @@ def get_audio_directory_stats(
                 f"path={str(path)!r} | "
                 f"error={exc!r}",
                 flush=True,
-            )        
+            )
 
         length = get_real_audio_length(
             path
@@ -617,7 +619,7 @@ def find_playlists_containing_path(
         )
 
     except OSError:
-        source_stat = None    
+        source_stat = None
 
     if not PLAYLISTS_ROOT.exists():
         return {
@@ -848,7 +850,7 @@ def add_paths_to_manual_playlist(
             playlist_path.read_text(
                 encoding="latin-1",
             )
-        ) 
+        )
 
     existing_lines = (
         original_content.splitlines()

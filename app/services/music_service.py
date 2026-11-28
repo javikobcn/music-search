@@ -78,15 +78,17 @@ def _find_in_library_bounded(
 
             return None
 
-        # /library/slskd corresponde al árbol
-        # que ya tenemos montado como /downloads.
-        # No lo recorremos dos veces.
+        # Avoid scanning the downloads directory twice
+        # when it is also mounted inside the music library.
         if Path(dirpath) == LIBRARY_ROOT:
-            dirnames[:] = [
-                dirname
-                for dirname in dirnames
-                if dirname != "slskd"
-            ]
+            for dirname in dirnames[:]:
+                candidate_dir = Path(dirpath) / dirname
+
+                try:
+                    if candidate_dir.samefile(DOWNLOADS_ROOT):
+                        dirnames.remove(dirname)
+                except OSError:
+                    pass
 
         if filename not in filenames:
             continue
@@ -325,7 +327,7 @@ def get_track(
         f"playlist={playlist!r}",
         flush=True,
     )
-    
+
     if not track:
         return {
             "status": "invalid_request",

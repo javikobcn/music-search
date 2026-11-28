@@ -132,8 +132,9 @@ class BackendQualityTests(unittest.TestCase):
             self.assertEqual(find.call_args.kwargs['quality_mode'],'mp3_320')
             self.assertEqual(find.call_args.kwargs['excluded_sources'],['bad'])
 
+    @patch.dict(os.environ, {"MUSIC_SEARCH_API_KEY": "test-api-key"})
     def test_api_validates_and_forwards_mode(self):
-        client=TestClient(main.app);headers={}
+        client=TestClient(main.app, headers={"X-API-Key": "test-api-key"});headers={}
         with patch.object(main,'get_track',return_value={'status':'not_found'}) as get:
             response=client.post('/search-and-download',headers=headers,json={'artist':'a','track':'t','quality_mode':'mp3_320'})
             self.assertEqual(response.status_code,200)

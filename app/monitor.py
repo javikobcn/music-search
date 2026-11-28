@@ -1,3 +1,4 @@
+from app.services.m3u_paths import get_m3u_downloads_prefix
 import threading
 import time
 import logging
@@ -205,7 +206,7 @@ def cleanup_stale_incomplete_files():
 
         except OSError:
             # No está vacía.
-            pass     
+            pass
 
 
 def move_single_download(
@@ -483,8 +484,7 @@ def update_playlist_m3u(
             )
 
             m3u_entry = (
-                Path("..")
-                / "slskd"
+                Path(get_m3u_downloads_prefix())
                 / relative_download_path
             )
 
@@ -706,7 +706,7 @@ def finalize_playlist_folder(
         update_playlist_m3u(
             playlist=final_playlist_name,
             destination_dir=destination_dir,
-        )       
+        )
 
         return destination_dir
 
@@ -727,7 +727,7 @@ def finalize_playlist_folder(
     update_playlist_m3u(
         playlist=final_playlist_name,
         destination_dir=destination_dir,
-    )  
+    )
 
     return destination_dir
 
@@ -995,7 +995,7 @@ def cleanup_empty_incomplete_dirs():
         logger.warning(
             f"[INCOMPLETE CLEANUP] "
             f"removed_dirs={removed}"
-        )        
+        )
 
 
 def monitor():
@@ -1481,7 +1481,7 @@ def monitor():
                     datetime.now()
                 )
 
-                persist()            
+                persist()
 
             if job.status != previous_status:
                 logger.warning(
