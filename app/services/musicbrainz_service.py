@@ -61,8 +61,56 @@ def get_album_tracks(
     data = response.json()
 
     tracks = []
+    media = data.get("media", [])
 
-    for medium in data.get("media", []):
+    audio_formats = {
+        "cd",
+        "cd-r",
+        "cd-rw",
+        "sacd",
+        "hybrid sacd",
+        "digital media",
+        "cassette",
+        "vinyl",
+        "dvd-audio",
+        "blu-ray audio",
+        "hdcd",
+    }
+
+    video_formats = {
+        "dvd",
+        "dvd-video",
+        "blu-ray",
+        "blu-ray video",
+        "hd-dvd",
+        "vcd",
+        "svcd",
+        "vhs",
+        "laserdisc",
+    }
+
+    def medium_format(medium):
+        return str(
+            medium.get("format") or ""
+        ).strip().casefold()
+
+    has_audio_media = any(
+        (
+            medium_format(medium) in audio_formats
+            or medium_format(medium).endswith(" vinyl")
+        )
+        and medium.get("tracks")
+        for medium in media
+    )
+
+    for medium in media:
+        # Skip supplementary video discs when audio
+        # media are available in the same release.
+        if (
+            has_audio_media
+            and medium_format(medium) in video_formats
+        ):
+            continue
 
         for track in medium.get("tracks", []):
 

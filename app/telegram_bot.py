@@ -2588,6 +2588,19 @@ async def process_album_download(
                 or 0
             )
 
+            unique_downloaded = int(
+                task.get(
+                    "unique_downloaded",
+                    downloaded_count,
+                )
+                or 0
+            )
+
+            duplicate_paths = int(
+                task.get("duplicate_paths")
+                or 0
+            )
+
             downloading_count = int(
                 task.get("downloading")
                 or 0
@@ -2622,8 +2635,8 @@ async def process_album_download(
                     ),
                     "",
                     (
-                        f"💯 {downloaded_count} "
-                        f"descargadas"
+                        f"💯 {unique_downloaded} "
+                        f"disponibles"
                     ),
                     (
                         f"🔄 {downloading_count} "
@@ -2634,6 +2647,12 @@ async def process_album_download(
                         f"en espera"
                     ),
                 ]
+
+                if duplicate_paths:
+                    lines.append(
+                        f"♻️ {duplicate_paths} "
+                        f"entradas con archivo repetido"
+                    )
 
                 if failed_count:
                     lines.append(
@@ -2813,6 +2832,7 @@ async def finish_album_download(
     # Eliminar posibles duplicados de local_path.
     unique_tracks = []
     seen_paths = set()
+    duplicate_count = 0
 
     for item in completed_tracks:
         local_path = item.get(
@@ -2829,6 +2849,7 @@ async def finish_album_download(
         )
 
         if normalized in seen_paths:
+            duplicate_count += 1
             continue
 
         seen_paths.add(
@@ -2887,7 +2908,11 @@ async def finish_album_download(
 
     else:
         lines = [
-            "✅ Álbum completado",
+            (
+                "⚠️ Álbum terminado con coincidencias"
+                if duplicate_count
+                else "✅ Álbum completado"
+            ),
             "",
             f"💿 {album}",
             f"👤 {artist}",
@@ -2897,6 +2922,15 @@ async def finish_album_download(
                 f"canciones completadas"
             ),
         ]
+
+    if duplicate_count:
+        lines.extend([
+            "",
+            (
+                f"♻️ {duplicate_count} entradas "
+                "comparten archivos ya contabilizados."
+            ),
+        ])
 
     if completed_tracks:
         lines.extend(
@@ -3151,7 +3185,10 @@ async def prepare_album_playlist(
             f"👤 {state.get('artist', 'Desconocido')}\n"
             f"📋 {playlist_name}\n"
             f"🎵 {len(local_paths)} canciones\n\n"
-            f"{action_text}"
+            f"{action_text}\\n\\n"
+            "Se organizarán los singles en su carpeta "
+            "y se conservarán los originales "
+            "si otras playlists los necesitan."
         ),
         reply_markup=keyboard,
     )
@@ -3183,6 +3220,8 @@ async def save_album_playlist(
                 "playlist": playlist_name,
                 "local_paths": local_paths,
                 "create_if_missing": True,
+                "organize_files": True,
+                "retire_originals": True,
             },
         )
 
@@ -3267,7 +3306,7 @@ async def save_album_playlist(
                 f"♻️ {duplicates} ya estaban\n\n"
                 f"🎶 Total: "
                 f"{total_tracks} canciones\n"
-                f"⏱ Duración: {duration}"
+                f"⏱ Duración: {duration}\n"
                 f"💾 Tamaño: {size}"
             )
         )

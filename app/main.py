@@ -40,6 +40,9 @@ from app.services.exploratory_search_service import (
 from app.services.spotify_service import (
     get_spotify_playlist,
 )
+from app.services.album_playlist_service import (
+    organize_album_playlist,
+)
 from app.services.manual_playlist_service import (
     list_manual_playlists,
     create_manual_playlist,
@@ -417,6 +420,42 @@ def manual_playlist_add_tracks(
             "status": "error",
             "error": "local_paths_required",
         }
+
+    organize_files = request.get(
+        "organize_files",
+        False,
+    )
+
+    if not isinstance(organize_files, bool):
+        return {
+            "status": "error",
+            "error": "organize_files_must_be_boolean",
+        }
+
+    retire_originals = request.get(
+        "retire_originals",
+        False,
+    )
+
+    if not isinstance(retire_originals, bool):
+        return {
+            "status": "error",
+            "error": "retire_originals_must_be_boolean",
+        }
+
+    if retire_originals and not organize_files:
+        return {
+            "status": "error",
+            "error": "retirement_requires_organization",
+        }
+
+    if organize_files:
+        return organize_album_playlist(
+            playlist_name=playlist,
+            local_paths=local_paths,
+            create_if_missing=create_if_missing,
+            retire_originals=retire_originals,
+        )
 
     return add_paths_to_manual_playlist(
         playlist_name=playlist,

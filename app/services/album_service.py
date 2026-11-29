@@ -239,6 +239,11 @@ def get_album_download_task(
                 or result.get("local_path")
             )
 
+            if not local_path:
+                failed_count += 1
+                failed_tracks.append(track)
+                continue
+
             downloaded_count += 1
 
             if local_path:
@@ -247,6 +252,10 @@ def get_album_download_task(
                         "artist": artist,
                         "track": track,
                         "local_path": local_path,
+                        "length": download.get("length"),
+                        "local_size": download.get("local_size"),
+                        "length": download.get("length"),
+                        "local_size": download.get("local_size"),
                     }
                 )
 
@@ -268,6 +277,11 @@ def get_album_download_task(
                 )
 
                 if current_status == "completed":
+                    if not job.local_path:
+                        failed_count += 1
+                        failed_tracks.append(track)
+                        continue
+
                     downloaded_count += 1
 
                     if job.local_path:
@@ -278,6 +292,10 @@ def get_album_download_task(
                                 "local_path": (
                                     job.local_path
                                 ),
+                                "length": job.length,
+                                "local_size": job.local_size,
+                                "length": job.length,
+                                "local_size": job.local_size,
                             }
                         )
 
@@ -353,6 +371,19 @@ def get_album_download_task(
 
     waiting_count += unprocessed
 
+    unique_paths = {
+        str(item["local_path"])
+        .replace("\\", "/")
+        .casefold()
+        for item in completed_tracks
+    }
+
+    unique_downloaded = len(unique_paths)
+
+    duplicate_paths = (
+        downloaded_count - unique_downloaded
+    )
+
     finished_count = (
         downloaded_count
         + failed_count
@@ -380,6 +411,8 @@ def get_album_download_task(
         "tracks_found": tracks_found,
         "processed": processed,
         "downloaded": downloaded_count,
+        "unique_downloaded": unique_downloaded,
+        "duplicate_paths": duplicate_paths,
         "downloading": downloading_count,
         "waiting": waiting_count,
         "failed": failed_count,

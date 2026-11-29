@@ -1,3 +1,4 @@
+from app.services.playlist_lock import synchronized_playlist_operation
 from app.services.m3u_paths import get_m3u_downloads_prefix
 import threading
 import time
@@ -433,6 +434,7 @@ def classify_playlist_folder(
         total,
     )
 
+@synchronized_playlist_operation
 def update_playlist_m3u(
     playlist: str,
     destination_dir: Path,
@@ -464,7 +466,9 @@ def update_playlist_m3u(
             and relative_destination.parts[0] == "lossless"
         ):
             m3u_filename = (
-                f"{playlist_name} - lossless.m3u"
+                f"{playlist_name}.m3u"
+                if playlist_name.casefold().endswith(" - lossless")
+                else f"{playlist_name} - lossless.m3u"
             )
 
         else:
@@ -523,6 +527,39 @@ def update_playlist_m3u(
                 m3u_entry.as_posix()
             )
 
+        if m3u_path.is_symlink():
+            raise ValueError("Unsafe M3U path")
+
+        if m3u_path.exists():
+            try:
+                previous_content = m3u_path.read_text(
+                    encoding="utf-8-sig"
+                )
+            except UnicodeDecodeError:
+                previous_content = m3u_path.read_text(
+                    encoding="latin-1"
+                )
+
+            previous_lines = previous_content.splitlines()
+
+            seen = {
+                line.strip().replace(chr(92), "/")
+                for line in previous_lines
+                if line.strip()
+                and not line.strip().startswith("#")
+            }
+
+            merged = list(previous_lines)
+
+            for entry in lines[1:]:
+                key = entry.strip().replace(chr(92), "/")
+
+                if key not in seen:
+                    merged.append(entry)
+                    seen.add(key)
+
+            lines = merged or ["#EXTM3U"]
+
         temporary_path = (
             m3u_path.with_suffix(
                 ".m3u.tmp"
@@ -558,6 +595,7 @@ def update_playlist_m3u(
 
         return None
 
+@synchronized_playlist_operation
 def finalize_playlist_folder(
     playlist: str,
     final_name: str | None = None,

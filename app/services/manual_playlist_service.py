@@ -1,3 +1,4 @@
+from app.services.playlist_lock import synchronized_playlist_operation
 from app.services.m3u_paths import get_m3u_downloads_prefix
 from pathlib import Path
 import os
@@ -360,6 +361,7 @@ def unique_destination(
         index += 1
 
 
+@synchronized_playlist_operation
 def relocate_single_to_playlist(
     source: Path,
     destination_dir: Path,
@@ -596,7 +598,10 @@ def get_audio_directory_stats(
 
 def find_playlists_containing_path(
     local_path: str,
+    *,
+    strict: bool = False,
 ) -> dict:
+    import stat
     source_path = Path(
         local_path
     )
@@ -619,9 +624,17 @@ def find_playlists_containing_path(
         )
 
     except OSError:
+        if strict:
+            raise
+
         source_stat = None
 
     if not PLAYLISTS_ROOT.exists():
+        if strict:
+            raise FileNotFoundError(
+                "Playlist directory is unavailable"
+            )
+
         return {
             "status": "ok",
             "local_path": local_path,
@@ -634,7 +647,7 @@ def find_playlists_containing_path(
             path
             for path in PLAYLISTS_ROOT.iterdir()
             if (
-                path.is_file()
+                (strict or path.is_file())
                 and path.suffix.casefold()
                 in (
                     ".m3u",
@@ -648,6 +661,13 @@ def find_playlists_containing_path(
     )
 
     for playlist_path in playlist_files:
+        if strict and not stat.S_ISREG(
+            playlist_path.stat().st_mode
+        ):
+            raise OSError(
+                f"Invalid playlist file: {playlist_path}"
+            )
+
         try:
             content = (
                 playlist_path.read_text(
@@ -680,6 +700,11 @@ def find_playlists_containing_path(
             )
 
             if candidate is None:
+                if strict:
+                    raise ValueError(
+                        f"Unrecognized playlist entry: {entry}"
+                    )
+
                 continue
 
             normalized_candidate = (
@@ -704,8 +729,10 @@ def find_playlists_containing_path(
             # normalmente el nombre del archivo.
             if (
                 source_stat is not None
-                and candidate.name.casefold()
-                == source_name
+                and (
+                    strict
+                    or candidate.name.casefold() == source_name
+                )
             ):
                 try:
                     candidate_stat = (
@@ -721,8 +748,11 @@ def find_playlists_containing_path(
                         found = True
                         break
 
-                except OSError:
-                    pass
+                except OSError as exc:
+                    if strict and not isinstance(
+                        exc, FileNotFoundError
+                    ):
+                        raise
 
         if found:
             matches.append(
@@ -744,6 +774,7 @@ def find_playlists_containing_path(
     }
 
 
+@synchronized_playlist_operation
 def create_manual_playlist(
     playlist_name: str,
 ):
@@ -793,6 +824,7 @@ def create_manual_playlist(
     }
 
 
+@synchronized_playlist_operation
 def add_paths_to_manual_playlist(
     playlist_name: str,
     local_paths: list[str],

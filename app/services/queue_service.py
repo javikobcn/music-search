@@ -302,6 +302,7 @@ def update_local_path_references(
     )
 
     changed = 0
+    previous_paths = []
 
     with _state_lock:
         for job in _downloads:
@@ -314,13 +315,22 @@ def update_local_path_references(
             if current != old_normalized:
                 continue
 
+            previous_paths.append(
+                (job, job.local_path)
+            )
+
             job.local_path = new_path
             changed += 1
 
         if changed:
-            save_downloads(
-                _downloads
-            )
+            try:
+                save_downloads(
+                    _downloads
+                )
+            except Exception:
+                for job, previous in previous_paths:
+                    job.local_path = previous
+                raise
 
     if changed:
         print(
