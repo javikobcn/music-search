@@ -129,15 +129,45 @@ def cleanup_empty_directories(
         else start_dir
     )
 
-    while (
-        current != DOWNLOADS_ROOT
-        and current.exists()
-    ):
+    try:
+        root = DOWNLOADS_ROOT.absolute()
+        current = current.absolute()
+
+        # Never clean outside the downloads root.
+        current.relative_to(root)
+
+        # Refuse symbolic links and ambiguous paths.
+        if root.resolve(strict=True) != root:
+            return
+
+        if current.resolve(strict=True) != current:
+            return
+
+    except (OSError, ValueError, RuntimeError):
+        return
+
+    # These directories are required by slskd
+    # or managed permanently by music-search.
+    protected = {
+        root,
+        root / "incomplete",
+        root / "normal",
+        root / "lossless",
+        root / "playlists_pending",
+        root / "normal" / "playlists",
+        root / "lossless" / "playlists",
+    }
+
+    while current not in protected:
         try:
+            current.relative_to(root)
+
+            if current.resolve(strict=True) != current:
+                break
+
             current.rmdir()
 
-        except OSError:
-            # La carpeta no está vacía.
+        except (OSError, ValueError, RuntimeError):
             break
 
         print(
@@ -147,6 +177,7 @@ def cleanup_empty_directories(
         )
 
         current = current.parent
+
 
 def cleanup_stale_incomplete_files():
     if not INCOMPLETE_ROOT.exists():
